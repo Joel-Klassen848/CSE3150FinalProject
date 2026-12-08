@@ -158,13 +158,12 @@ int run_capture(const CaptureOptions& opts) {
 
     CaptureState state;
 
-    // TODO(you): run the loop.
-    //   int rc = pcap_loop(handle, opts.count, packet_callback,
-    //                      reinterpret_cast<u_char*>(&state));
+    int rc = pcap_loop(handle, opts.count, packet_callback, reinterpret_cast<u_char*>(&state));
     // rc == -1 means an error (print pcap_geterr(handle)).
+    if (rc == -1) { std::cerr << pcap_geterr(handle) << std::endl; }
     // rc == -2 means pcap_breakloop stopped it (Ctrl-C).
     // rc == 0  means count reached or end of file.
-    
+
     std::cout << "\nCaptured " << state.packet_count << " packets\n";
 
     g_handle = nullptr;
