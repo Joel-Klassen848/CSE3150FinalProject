@@ -97,15 +97,24 @@ int list_devices() {
     char errbuf[PCAP_ERRBUF_SIZE] = {};
     pcap_if_t* alldevs = nullptr;
 
-    // TODO(you):
-    //  1. Call pcap_findalldevs(&alldevs, errbuf). It returns -1 on error.
-    //     If it fails, print errbuf to std::cerr and return 1.
-    //  2. Walk the linked list: for (pcap_if_t* d = alldevs; d; d = d->next)
-    //     and print d->name and d->description. Careful: description can be
-    //     nullptr, and streaming a null char* is undefined behavior.
-    //  3. Free the list with pcap_freealldevs.
-    (void)errbuf;
-    (void)alldevs;
+    int rc = pcap_findalldevs(&alldevs, errbuf); // get device list
+
+    if (rc == -1) {     
+        std::cerr << "pcap_findalldevs failed: " << errbuf << "\n";
+        return 1;
+    }
+
+    // visit every device and print description
+    for (pcap_if_t* d = alldevs; d != nullptr; d = d->next)
+    {
+        std::cout << d->name << std::endl;
+        if (d->description != nullptr)
+        {
+            std::cout << d->description << std::endl;
+        }
+    }
+    
+    pcap_freealldevs(alldevs); // free devices
 
     return 0;
 }
