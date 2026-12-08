@@ -3,6 +3,7 @@
 #include "udp.h"
 #include "icmp.h"   
 #include <iostream>
+#include <cctype>
 
 void print_payload_hex(const std::uint8_t* data, std::size_t length){
     for (std::size_t i = 0; i < length; ++i) {
