@@ -135,9 +135,13 @@ int run_capture(const CaptureOptions& opts) {
         return 2;
     }
 
-    // TODO(you): check pcap_datalink(handle). The parsers assume Ethernet
-    // (DLT_EN10MB). If it's anything else, print an error, pcap_close the
-    // handle and return 2. (Try `-i lo0` later to see why this matters.)
+    // If datalink is not ethernet, error and close
+    if (pcap_datalink(handle) != DLT_EN10MB)
+    {
+        std::cerr << "Bad datalink: " << errbuf << std::endl;
+        pcap_close(handle);
+        return 2;
+    }
 
     if (!opts.filter.empty()) {
         // TODO(you): apply the BPF filter.
@@ -160,7 +164,7 @@ int run_capture(const CaptureOptions& opts) {
     // rc == -1 means an error (print pcap_geterr(handle)).
     // rc == -2 means pcap_breakloop stopped it (Ctrl-C).
     // rc == 0  means count reached or end of file.
-
+    
     std::cout << "\nCaptured " << state.packet_count << " packets\n";
 
     g_handle = nullptr;
