@@ -123,13 +123,11 @@ int run_capture(const CaptureOptions& opts) {
     char errbuf[PCAP_ERRBUF_SIZE] = {};
     pcap_t* handle = nullptr;
 
+    // Open pcap file in offline if empty, otherwise live capture.
     if (!opts.pcap_file.empty()) {
-        // TODO(you): open opts.pcap_file with pcap_open_offline.
-        // (.c_str() turns a std::string into the const char* it wants.)
+        handle = pcap_open_offline(opts.pcap_file.c_str(), errbuf);
     } else {
-        // TODO(you): open opts.device with pcap_open_live.
-        // Arguments: device, snaplen (max bytes per packet, e.g. 65535),
-        // promiscuous (1/0), read timeout in ms (e.g. 1000), errbuf.
+        handle = pcap_open_live(opts.device.c_str(), 65535, 1, 1000, errbuf);
     }
 
     if (handle == nullptr) {
