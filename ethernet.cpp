@@ -1,6 +1,6 @@
 #include "ethernet.h"
 #include "bytes.h"
-
+#include <algorithm>
 #include <cstdio>
 #include <iostream>
 
@@ -16,21 +16,14 @@
 // The header is then 18 bytes.
 
 bool parse_ethernet(const uint8_t* data, size_t len, EthernetHeader& out) {
-    // TODO(you):
-    //  1. If len < kEthHeaderLen, return false. ALWAYS check the length
-    //     before reading. A truncated packet must not make you read past
-    //     the buffer.
-    //  2. Copy bytes 0-5 into out.dst and 6-11 into out.src
-    //     (std::copy(data, data + 6, out.dst.begin()) works).
-    //  3. out.ethertype = read_be16(data + 12)
-    //  4. out.header_len = kEthHeaderLen
-    //  5. Stretch: if ethertype == kEtherTypeVLAN, check there are at least
-    //     18 bytes, read the real type from data + 16, and set header_len = 18.
-    //  6. return true
-    (void)data;
-    (void)len;
-    (void)out;
-    return false;
+    if (len < kEthHeaderLen) { return false; }
+    std::copy(data, data + 6, out.dst.begin());
+    std::copy(data + 6, data + 12, out.src.begin());
+
+    out.ethertype = read_be16(data + 12);
+    out.header_len = kEthHeaderLen;
+
+    return true;
 }
 
 std::string mac_to_string(const MacAddress& mac) {
