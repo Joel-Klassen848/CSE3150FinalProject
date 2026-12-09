@@ -18,10 +18,8 @@ struct CaptureState {
     unsigned long packet_count = 0;
 };
 
-void handle_sigint(int /*signum*/) {
-    // TODO(you): stop the capture loop so run_capture can clean up.
-    // Only a few functions are safe to call inside a signal handler. libpcap
-    // provides one for exactly this case. Which one is it?
+void handle_sigint(int) {
+    pcap_breakloop(g_handle);
 }
 
 // Walks the layers of one packet. `data` points at the first byte of the
@@ -86,7 +84,7 @@ void packet_callback(u_char* user, const pcap_pkthdr* h, const u_char* bytes) {
     // TODO(you): which length is safe to give the parser, h->caplen or
     // h->len? Parsers must never read past the bytes that were actually
     // captured. (While this is 0, every packet reports a truncated header.)
-    size_t usable = 0;
+    size_t usable = h->caplen;
 
     handle_packet(bytes, usable);
 }
@@ -136,9 +134,10 @@ int run_capture(const CaptureOptions& opts) {
     }
 
     // If datalink is not ethernet, error and close
-    if (pcap_datalink(handle) != DLT_EN10MB)
+    int dlt = pcap_datalink(handle);
+    if (dlt != DLT_EN10MB)
     {
-        std::cerr << "Bad datalink: " << errbuf << std::endl;
+        std::cerr << pcap_datalink_val_to_name(dlt) << std::endl;
         pcap_close(handle);
         return 2;
     }
