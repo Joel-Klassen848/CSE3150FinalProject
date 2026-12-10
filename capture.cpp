@@ -143,13 +143,24 @@ int run_capture(const CaptureOptions& opts) {
     }
 
     if (!opts.filter.empty()) {
-        // TODO(you): apply the BPF filter.
-        //  1. bpf_program prog;
-        //  2. pcap_compile(handle, &prog, opts.filter.c_str(), 1, PCAP_NETMASK_UNKNOWN)
-        //  3. pcap_setfilter(handle, &prog)
-        //  4. pcap_freecode(&prog)
-        // Both calls return -1 on failure; pcap_geterr(handle) gives the
-        // message. On failure, close the handle and return 2.
+        bpf_program prog;
+
+        if (pcap_compile(handle, &prog, opts.filter.c_str(), 1, PCAP_NETMASK_UNKNOWN) == -1)
+        {
+            std::cerr << "Bad filter '" << opts.filter << "': " << pcap_geterr(handle) << std::endl;
+            pcap_close(handle);
+            return 2;
+        }
+
+        if (pcap_setfilter(handle, &prog) == -1)
+        {
+            std::cerr << "Bad filter '" << opts.filter << "': " << pcap_geterr(handle) << std::endl;
+            pcap_close(handle);
+            pcap_freecode(&prog);
+            return 2;
+        }
+
+        pcap_freecode(&prog);
     }
 
     g_handle = handle;
