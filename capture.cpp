@@ -1,7 +1,7 @@
 #include "capture.h"
 #include "ethernet.h"
 #include "ip.h"
-
+#include <algorithm>
 #include <pcap.h>
 #include <csignal>
 #include <cstdint>
@@ -45,15 +45,10 @@ void handle_packet(const uint8_t* data, size_t len) {
         print_ipv4(ip);
 
         const uint8_t* l4 = l3 + ip.header_len;
-        // TODO(you): is this the right payload length? Short Ethernet frames
-        // get padded to 60 bytes, so l3_len can be larger than the IP
-        // packet. Which IPv4 header field tells you the real size?
-        size_t l4_len = l3_len - ip.header_len;
+        size_t l4_len = std::min<size_t>(l3_len, ip.total_length) - ip.header_len;
 
-        // Hand-off point to Person B's transport layer, for example:
-        // handle_transport(ip.protocol, l4, l4_len);
-        (void)l4;
-        (void)l4_len;
+        
+
         break;
     }
     case kEtherTypeIPv6: {
@@ -63,8 +58,6 @@ void handle_packet(const uint8_t* data, size_t len) {
             return;
         }
         print_ipv6(ip6);
-        // Hand-off point to Person B, as above. The IPv6 header is always
-        // 40 bytes, and payload_length is the size of everything after it.
         break;
     }
     default:
@@ -81,11 +74,7 @@ void packet_callback(u_char* user, const pcap_pkthdr* h, const u_char* bytes) {
     std::cout << "packet " << state->packet_count
               << ": caplen=" << h->caplen << " len=" << h->len << "\n";
 
-    // TODO(you): which length is safe to give the parser, h->caplen or
-    // h->len? Parsers must never read past the bytes that were actually
-    // captured. (While this is 0, every packet reports a truncated header.)
     size_t usable = h->caplen;
-
     handle_packet(bytes, usable);
 }
 
