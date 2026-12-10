@@ -47,7 +47,7 @@ void handle_packet(const uint8_t* data, size_t len) {
 
         const uint8_t* l4 = l3 + ip.header_len;
         size_t l4_len = std::min<size_t>(l3_len, ip.total_length) - ip.header_len;
-        void select_payload_type(std::uint8_t protocol, const std::uint8_t* data, std::size_t length);
+        select_payload_type(ip.protocol, l4, l4_len);
 
         break;
     }
@@ -58,7 +58,11 @@ void handle_packet(const uint8_t* data, size_t len) {
             return;
         }
         print_ipv6(ip6);
-        void select_payload_type(std::uint8_t protocol, const std::uint8_t* data, std::size_t length);
+        
+        const uint8_t* l4 = l3 + kIPv6HeaderLen;
+        size_t l4_len = std::min<size_t>(l3_len-kIPv6HeaderLen, ip6.payload_length);
+        select_payload_type(ip6.next_header, l4, l4_len);
+        
         break;
     }
     default:
