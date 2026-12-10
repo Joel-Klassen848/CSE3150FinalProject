@@ -10,6 +10,11 @@ add_executable(sniffer
     capture.cpp
     ethernet.cpp
     ip.cpp
+    dispatcher.cpp
+    tcp.cpp
+    udp.cpp
+    icmp.cpp
+    payload_out.cpp
 )
 
 target_compile_options(sniffer PRIVATE -Wall -Wextra -Wpedantic)
