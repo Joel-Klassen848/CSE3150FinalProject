@@ -3,8 +3,9 @@
 #include "tcp.h"
 #include "udp.h"
 #include "icmp.h"
+#include "payload_out.h"
 #include <iostream>
-void dispatch_transport(std::uint8_t protocol, const std::uint8_t* data, std::size_t length){
+void select_payload_type(std::uint8_t protocol, const std::uint8_t* data, std::size_t length){
     switch (protocol){
         case kProtoTCP:{
             tcp::Packet packet{};
@@ -14,6 +15,7 @@ void dispatch_transport(std::uint8_t protocol, const std::uint8_t* data, std::si
                 return;
             }
             std::cout<<" TCP "<< packet.sourcePort << " -> " << packet.destinationPort << std::endl;
+            print_payload_hex(packet.payload, packet.payloadLength);
             break;
         }
         case kProtoUDP:{
@@ -24,6 +26,7 @@ void dispatch_transport(std::uint8_t protocol, const std::uint8_t* data, std::si
                 return;
             }
             std::cout<<" UDP "<< packet.sourcePort << " -> " << packet.destinationPort << std::endl;
+            print_payload_hex(packet.payload, packet.payloadLength);
             break;
         }
         case kProtoICMP:{
@@ -34,6 +37,7 @@ void dispatch_transport(std::uint8_t protocol, const std::uint8_t* data, std::si
                 return;
             }
             std::cout<<" ICMP "<< packet.type << " -> " << packet.code << std::endl;
+            print_payload_hex(packet.body, packet.bodyLength);
             break;
         }
         default:
