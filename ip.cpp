@@ -68,25 +68,34 @@ bool parse_ipv4(const uint8_t* data, size_t len, IPv4Header& out) {
 //   bytes 24-39 destination address
 
 bool parse_ipv6(const uint8_t* data, size_t len, IPv6Header& out) {
-    // TODO(you):
-    //  1. len < kIPv6HeaderLen -> false
-    //  2. uint32_t first = read_be32(data)   (finish read_be32 in bytes.h!)
-    //     version       = first >> 28            (must be 6)
-    //     traffic_class = (first >> 20) & 0xFF
-    //     flow_label    = first & 0x000FFFFF
-    //  3. payload_length = read_be16(data + 4), next_header = data[6],
-    //     hop_limit = data[7]
-    //  4. Copy src (data + 8) and dst (data + 24), 16 bytes each.
-    //  5. return true
-    //
-    // Stretch: next_header can name an extension header (0 hop-by-hop,
-    // 43 routing, 44 fragment, 60 dest options) instead of TCP or UDP.
-    // Walking that chain to find the real transport protocol is a good
-    // later step.
+    // The IPv6 header has a fixed size, so one length check covers every
+    // read below. (IPv4 needed more checks because of its variable IHL.)
     if (len < kIPv6HeaderLen)
     {
         return false;
     }
+
+    // The first 32 bits pack three fields that don't line up with byte
+    // boundaries, so read them as one number and pull them apart:
+    //   [ version:4 | traffic class:8 | flow label:20 ]
+    uint32_t first = read_be32(data);
+    out.version       = static_cast<uint8_t>(first >> 28);
+    out.traffic_class = static_cast<uint8_t>((first >> 20) & 0xFF);
+    out.flow_label    = first & 0x000FFFFF;
+    if (out.version != 6) { return false; }
+
+    out.payload_length = read_be16(data + 4);
+    out.next_header    = data[6];
+    out.hop_limit      = data[7];
+
+    std::copy(data + 8,  data + 24, out.src.begin());
+    std::copy(data + 24, data + 40, out.dst.begin());
+
+    // Not handled: next_header can name an extension header (0 hop-by-hop,
+    // 43 routing, 44 fragment, 60 destination options) instead of TCP/UDP.
+    // Those packets are passed on as-is, and the dispatcher reports an
+    // unknown protocol.
+    return true;
 }
 
 // ------------------------------------------------------------- helpers ----
