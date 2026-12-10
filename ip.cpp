@@ -1,6 +1,6 @@
 #include "ip.h"
 #include "bytes.h"
-
+#include <algorithm>
 #include <arpa/inet.h>   // inet_ntop, for printing addresses only
 #include <sys/socket.h>  // AF_INET, AF_INET6
 #include <iostream>
@@ -26,29 +26,35 @@
 // Fragment offset is the low 13 bits (mask 0x1FFF).
 
 bool parse_ipv4(const uint8_t* data, size_t len, IPv4Header& out) {
-    // TODO(you): fill in `out` and validate. Suggested order:
-    //  1. len < kIPv4MinHeaderLen -> false
-    //  2. version = high nibble of data[0]   (data[0] >> 4). Must be 4.
-    //     ihl     = low nibble of data[0]    (data[0] & 0x0F)
-    //  3. header_len = ihl * 4. Reject if ihl < 5, or if header_len > len.
-    //     (Why does ihl < 5 have to be rejected? What would a header_len
-    //     of 0 do to the caller's pointer math?)
-    //  4. tos = data[1], total_length = read_be16(data + 2).
-    //     Reject if total_length < header_len.
-    //  5. identification = read_be16(data + 4)
-    //     Read the 16 bits at data + 6 once, then mask out DF, MF and
-    //     fragment_offset using the masks above.
-    //  6. ttl = data[8], protocol = data[9], checksum = read_be16(data + 10)
-    //  7. Copy src from data + 12 and dst from data + 16 (4 bytes each).
-    //  8. return true
-    //
-    // Stretch: verify the header checksum (RFC 1071). Add up the header as
-    // 16-bit words with the checksum field included, fold the carries back
-    // in, then take the one's complement. A valid header gives 0.
-    (void)data;
-    (void)len;
-    (void)out;
-    return false;
+    if (len < kIPv4MinHeaderLen) { return false; }
+    
+    out.version = data[0] >> 4;
+    if (out.version != 4) { return false; }
+    
+    out.ihl = data[0] & 0x0F;
+    out.header_len = out.ihl * 4;
+    if (out.ihl < 5 || out.header_len > len) { return false; }
+
+    out.tos = data[1];
+    out.total_length = read_be16(data + 2);
+    if (out.total_length < out.header_len) { return false; }
+
+    uint16_t frag = read_be16(data + 6);
+    out.dont_fragment = (frag & 0x4000) != 0;
+    out.more_fragments = (frag & 0x2000) != 0;
+    out.fragment_offset = frag & 0x1FFF;
+
+    out.ttl = data[8];
+    out.protocol = data[9];
+    out.checksum = read_be16(data + 10);
+
+    std::copy(data+12, data+16, out.src.begin());
+    std::copy(data+16, data+20, out.dst.begin());    
+
+    return true;
+
+
+
 }
 
 // ---------------------------------------------------------------- IPv6 ----
@@ -77,10 +83,10 @@ bool parse_ipv6(const uint8_t* data, size_t len, IPv6Header& out) {
     // 43 routing, 44 fragment, 60 dest options) instead of TCP or UDP.
     // Walking that chain to find the real transport protocol is a good
     // later step.
-    (void)data;
-    (void)len;
-    (void)out;
-    return false;
+    if (len < kIPv6HeaderLen)
+    {
+        return false;
+    }
 }
 
 // ------------------------------------------------------------- helpers ----
