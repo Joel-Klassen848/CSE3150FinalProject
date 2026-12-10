@@ -18,6 +18,10 @@ inline uint16_t read_be16(const uint8_t* p) {
 // Same idea as read_be16, but with four bytes. Cast each byte to uint32_t
 // BEFORE shifting it left by 24. Why? (Hint: what type is p[0] promoted to?)
 inline uint32_t read_be32(const uint8_t* p) {
-    (void)p;
-    return 0;
+    uint32_t a = static_cast<uint32_t>(p[0]) << 24;
+    uint32_t b = static_cast<uint32_t>(p[1]) << 16;
+    uint32_t c = static_cast<uint32_t>(p[2]) << 8;
+    uint32_t d = static_cast<uint32_t>(p[3]);
+
+    return a | b | c | d;
 }
