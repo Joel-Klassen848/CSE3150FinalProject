@@ -19,3 +19,25 @@ add_executable(sniffer
 
 target_compile_options(sniffer PRIVATE -Wall -Wextra -Wpedantic)
 target_link_libraries(sniffer PRIVATE pcap)
+
+# ---- Browser-based GUI ------------------------------------------------------
+# Reuses the protocol parsers above, plus a small HTTP server in gui/.
+find_package(Threads REQUIRED)
+
+add_executable(sniffer-gui
+    gui/gui_main.cpp
+    gui/http_server.cpp
+    gui/capture_session.cpp
+    gui/packet_decode.cpp
+    ethernet.cpp
+    ip.cpp
+    tcp.cpp
+    udp.cpp
+    icmp.cpp
+)
+
+target_include_directories(sniffer-gui PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+target_compile_definitions(sniffer-gui PRIVATE
+    SNIFFER_WEB_DIR="${CMAKE_CURRENT_SOURCE_DIR}/gui/web")
+target_compile_options(sniffer-gui PRIVATE -Wall -Wextra -Wpedantic)
+target_link_libraries(sniffer-gui PRIVATE pcap Threads::Threads)

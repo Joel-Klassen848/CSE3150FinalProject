@@ -1,0 +1,677 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Packet Sniffer</title>
+<style>
+  :root {
+    --bg: #f6f7f9;
+    --panel: #ffffff;
+    --border: #dfe3e8;
+    --text: #1d2330;
+    --muted: #677085;
+    --accent: #2f6fde;
+    --accent-text: #ffffff;
+    --row-hover: #eef3fc;
+    --row-selected: #2f6fde;
+    --danger: #c8372d;
+    --mark: #ffe28a;
+    --tcp: #e8f0ff;
+    --udp: #e6f6f1;
+    --icmp: #fff4dd;
+    --arp: #f2eafd;
+    --other: #f1f2f4;
+    --bad: #fde8e6;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #14171c;
+      --panel: #1b1f26;
+      --border: #2c323c;
+      --text: #e3e6eb;
+      --muted: #8c94a3;
+      --accent: #5b8ff0;
+      --row-hover: #222a36;
+      --row-selected: #3a6fd8;
+      --danger: #f06a5f;
+      --mark: #7a6420;
+      --tcp: #1c2638;
+      --udp: #18302a;
+      --icmp: #352c17;
+      --arp: #2a2238;
+      --other: #20242b;
+      --bad: #3a1f1d;
+    }
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body {
+    font: 13px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif;
+    color: var(--text);
+    background: var(--bg);
+    display: grid;
+    grid-template-rows: auto auto minmax(120px, 1fr) minmax(160px, 38%) auto;
+  }
+  button, input, select {
+    font: inherit;
+    color: inherit;
+  }
+
+  /* ---------- toolbar ---------- */
+  header {
+    display: flex; flex-wrap: wrap; align-items: center; gap: 10px;
+    padding: 10px 14px;
+    background: var(--panel);
+    border-bottom: 1px solid var(--border);
+  }
+  h1 { font-size: 15px; margin: 0 8px 0 0; font-weight: 650; }
+  .seg { display: inline-flex; border: 1px solid var(--border); border-radius: 7px; overflow: hidden; }
+  .seg label { padding: 5px 10px; cursor: pointer; user-select: none; }
+  .seg input { display: none; }
+  .seg input:checked + span { color: var(--accent); font-weight: 600; }
+  .seg label + label { border-left: 1px solid var(--border); }
+  select, input[type=text] {
+    background: var(--bg); border: 1px solid var(--border); border-radius: 7px;
+    padding: 5px 8px; min-width: 0;
+  }
+  #device { max-width: 260px; }
+  #captureFilter { width: 220px; font-family: var(--mono); font-size: 12px; }
+  .file-pick { display: none; align-items: center; gap: 8px; }
+  .file-pick.show, .iface-pick.show { display: inline-flex; }
+  .iface-pick { display: none; }
+  #fileName { color: var(--muted); max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .btn {
+    border: 1px solid var(--border); background: var(--panel);
+    padding: 5px 12px; border-radius: 7px; cursor: pointer;
+  }
+  .btn:hover:not(:disabled) { border-color: var(--accent); }
+  .btn:disabled { opacity: .45; cursor: default; }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-text); }
+  .spacer { flex: 1; }
+  .pill {
+    display: inline-flex; align-items: center; gap: 6px;
+    padding: 3px 10px; border-radius: 999px; background: var(--bg);
+    border: 1px solid var(--border); color: var(--muted); white-space: nowrap;
+  }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
+  .pill.on .dot { background: #2fb36b; animation: pulse 1.2s infinite; }
+  @keyframes pulse { 50% { opacity: .35; } }
+
+  /* ---------- display-filter bar ---------- */
+  .filterbar {
+    display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+    padding: 7px 14px; border-bottom: 1px solid var(--border); background: var(--panel);
+  }
+  #displayFilter { flex: 1; min-width: 200px; max-width: 520px; }
+  .chips { display: flex; gap: 6px; flex-wrap: wrap; }
+  .chip {
+    border: 1px solid var(--border); border-radius: 999px; padding: 1px 9px;
+    cursor: pointer; background: var(--bg); color: var(--muted); font-size: 12px;
+  }
+  .chip.active { border-color: var(--accent); color: var(--accent); }
+  #shown { color: var(--muted); }
+
+  /* ---------- error banner ---------- */
+  #banner {
+    display: none; margin: 0; padding: 8px 14px;
+    background: var(--bad); color: var(--danger); border-bottom: 1px solid var(--border);
+  }
+  #banner.show { display: block; }
+
+  /* ---------- packet list ---------- */
+  .list { overflow: auto; background: var(--panel); position: relative; }
+  /* Fixed layout: the browser sizes columns from <colgroup> instead of
+     measuring every row, which keeps appending to a 20,000-row table fast. */
+  table.packets {
+    border-collapse: separate; border-spacing: 0; width: 100%; table-layout: fixed;
+    font-family: var(--mono); font-size: 12px;
+  }
+  col.c-num { width: 60px; }
+  col.c-time { width: 92px; }
+  col.c-addr { width: 22%; }
+  col.c-proto { width: 72px; }
+  col.c-len { width: 64px; }
+  .packets th {
+    position: sticky; top: 0; z-index: 1;
+    text-align: left; font: 600 12px system-ui, sans-serif; color: var(--muted);
+    background: var(--panel); border-bottom: 1px solid var(--border);
+    padding: 6px 8px; white-space: nowrap;
+  }
+  .packets td {
+    padding: 3px 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    border-bottom: 1px solid transparent;
+  }
+  .packets td.num, .packets td.len { text-align: right; }
+  .packets tbody tr { cursor: default; }
+  .packets tr.p-tcp { background: var(--tcp); }
+  .packets tr.p-udp { background: var(--udp); }
+  .packets tr.p-icmp { background: var(--icmp); }
+  .packets tr.p-arp { background: var(--arp); }
+  .packets tr.p-other { background: var(--other); }
+  .packets tr.bad { background: var(--bad); color: var(--danger); }
+  .packets tbody tr:hover { filter: brightness(0.97); }
+  .packets tbody tr.selected { background: var(--row-selected); color: #fff; }
+  .empty {
+    position: absolute; inset: 40px 0 auto 0; text-align: center; color: var(--muted);
+    font-size: 14px; pointer-events: none;
+  }
+  .drop-hint { display: block; font-size: 12px; margin-top: 4px; }
+  body.dragging .list { outline: 2px dashed var(--accent); outline-offset: -6px; }
+
+  /* ---------- detail panes ---------- */
+  .detail {
+    display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    border-top: 1px solid var(--border); min-height: 0;
+  }
+  .pane { overflow: auto; padding: 8px 12px; background: var(--panel); min-height: 0; }
+  .pane + .pane { border-left: 1px solid var(--border); }
+  .pane .placeholder { color: var(--muted); padding: 6px 2px; }
+  details.layer { border-radius: 6px; margin-bottom: 2px; }
+  details.layer > summary {
+    cursor: pointer; padding: 3px 6px; border-radius: 6px; list-style-position: inside;
+  }
+  details.layer > summary:hover { background: var(--row-hover); }
+  details.layer.active > summary { background: var(--row-hover); outline: 1px solid var(--accent); }
+  details.layer > summary b { font-weight: 600; }
+  details.layer > summary span { color: var(--muted); }
+  .fields { margin: 2px 0 6px 26px; font-family: var(--mono); font-size: 12px; border-collapse: collapse; }
+  .fields td { padding: 1px 10px 1px 0; vertical-align: top; }
+  .fields td:first-child { color: var(--muted); white-space: nowrap; }
+  .hex { font-family: var(--mono); font-size: 12px; line-height: 1.55; white-space: pre; }
+  .hex .off { color: var(--muted); }
+  .hex .b.on, .hex .a.on { background: var(--mark); border-radius: 2px; }
+
+  @media (max-width: 900px) {
+    .detail { grid-template-columns: minmax(0, 1fr); grid-template-rows: 1fr 1fr; }
+    .pane + .pane { border-left: 0; border-top: 1px solid var(--border); }
+  }
+
+  @media (max-width: 640px) {
+    col.c-time, col.c-len { width: 0; }
+    .packets th:nth-child(2), .packets td:nth-child(2),
+    .packets th:nth-child(6), .packets td:nth-child(6) { padding: 0; font-size: 0; }
+    col.c-addr { width: 26%; }
+    #captureFilter { width: 100%; }
+  }
+
+  footer {
+    display: flex; gap: 14px; align-items: center;
+    padding: 5px 14px; border-top: 1px solid var(--border);
+    color: var(--muted); background: var(--panel); font-size: 12px;
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>Packet Sniffer</h1>
+
+  <div class="seg" role="radiogroup" aria-label="Capture source">
+    <label><input type="radio" name="source" value="live" checked><span>Live interface</span></label>
+    <label><input type="radio" name="source" value="file"><span>Open file</span></label>
+  </div>
+
+  <span class="iface-pick show" id="ifacePick">
+    <select id="device" aria-label="Interface"></select>
+  </span>
+  <span class="file-pick" id="filePick">
+    <button class="btn" id="chooseFile" type="button">Choose .pcap…</button>
+    <span id="fileName">no file chosen</span>
+    <input type="file" id="fileInput" accept=".pcap,.cap,.pcapng" hidden>
+  </span>
+
+  <input type="text" id="captureFilter" placeholder="capture filter, e.g. tcp port 443"
+         aria-label="Capture filter (BPF)" spellcheck="false">
+
+  <button class="btn primary" id="startBtn" type="button">Start</button>
+  <button class="btn" id="stopBtn" type="button" disabled>Stop</button>
+  <button class="btn" id="clearBtn" type="button">Clear</button>
+
+  <span class="spacer"></span>
+  <span class="pill" id="statusPill"><span class="dot"></span><span id="statusText">Idle</span></span>
+</header>
+
+<div class="filterbar">
+  <input type="text" id="displayFilter" placeholder="Search shown packets: address, protocol, port, text…"
+         aria-label="Display filter" spellcheck="false">
+  <div class="chips" id="chips"></div>
+  <span class="spacer"></span>
+  <span id="shown"></span>
+</div>
+
+<p id="banner" role="alert"></p>
+
+<div class="list" id="list">
+  <table class="packets">
+    <colgroup>
+      <col class="c-num"><col class="c-time"><col class="c-addr"><col class="c-addr">
+      <col class="c-proto"><col class="c-len"><col>
+    </colgroup>
+    <thead>
+      <tr><th>No.</th><th>Time</th><th>Source</th><th>Destination</th><th>Protocol</th><th>Length</th><th>Info</th></tr>
+    </thead>
+    <tbody id="rows"></tbody>
+  </table>
+  <div class="empty" id="empty">
+    Choose an interface or open a .pcap file, then press Start.
+    <span class="drop-hint">You can also drop a .pcap file anywhere on this window.</span>
+  </div>
+</div>
+
+<div class="detail">
+  <div class="pane" id="layers"><div class="placeholder">Select a packet to see its layers.</div></div>
+  <div class="pane" id="hex"><div class="placeholder">Bytes appear here.</div></div>
+</div>
+
+<footer>
+  <span id="footSource">No capture yet</span>
+  <span id="footCount"></span>
+  <span id="footDropped"></span>
+</footer>
+
+<script>
+"use strict";
+
+// ------------------------------------------------------------------ state
+const state = {
+  session: null,     // server session id; changes on every Start
+  lastN: 0,          // highest packet number we have
+  t0: null,          // timestamp of the first packet, for the Time column
+  running: false,
+  selected: null,    // selected packet number
+  file: null,        // File chosen for "Open file"
+  counts: {},        // protocol -> count
+  protoFilter: null, // chip filter
+};
+
+const $ = (id) => document.getElementById(id);
+const rowsEl = $("rows");
+const listEl = $("list");
+
+// ------------------------------------------------------------------ API
+async function api(path, options = {}) {
+  const res = await fetch(path, {
+    ...options,
+    headers: { "X-Requested-By": "sniffer-ui", ...(options.headers || {}) },
+  });
+  let body = null;
+  try { body = await res.json(); } catch { body = { error: res.statusText }; }
+  if (!res.ok) throw new Error(body.error || res.statusText);
+  return body;
+}
+
+function showError(msg) {
+  const b = $("banner");
+  b.textContent = msg || "";
+  b.classList.toggle("show", !!msg);
+}
+
+// ------------------------------------------------------------------ source controls
+function sourceMode() {
+  return document.querySelector('input[name="source"]:checked').value;
+}
+document.querySelectorAll('input[name="source"]').forEach((r) =>
+  r.addEventListener("change", () => {
+    const live = sourceMode() === "live";
+    $("ifacePick").classList.toggle("show", live);
+    $("filePick").classList.toggle("show", !live);
+    updateButtons();
+  }));
+
+async function loadDevices() {
+  const sel = $("device");
+  try {
+    const { devices, error } = await api("/api/devices");
+    sel.replaceChildren();
+    for (const d of devices) {
+      const opt = document.createElement("option");
+      opt.value = d.name;
+      const tags = [d.description, d.loopback ? "loopback" : "", d.wireless ? "Wi-Fi" : "", d.up ? "" : "down"]
+        .filter(Boolean).join(", ");
+      opt.textContent = tags ? `${d.name} (${tags})` : d.name;
+      sel.append(opt);
+    }
+    // Prefer an interface that is up and not loopback, ideally en0.
+    const best = devices.find((d) => d.name === "en0") ||
+                 devices.find((d) => d.up && !d.loopback) || devices[0];
+    if (best) sel.value = best.name;
+    if (error) showError(error);
+  } catch (e) {
+    showError("Couldn't list interfaces: " + e.message);
+  }
+}
+
+$("chooseFile").addEventListener("click", () => $("fileInput").click());
+$("fileInput").addEventListener("change", (e) => {
+  if (e.target.files[0]) pickFile(e.target.files[0]);
+});
+
+function pickFile(file) {
+  state.file = file;
+  $("fileName").textContent = file.name;
+  document.querySelector('input[name="source"][value="file"]').checked = true;
+  $("ifacePick").classList.remove("show");
+  $("filePick").classList.add("show");
+  updateButtons();
+}
+
+// Drag and drop a capture file anywhere.
+let dragDepth = 0;
+window.addEventListener("dragenter", (e) => { e.preventDefault(); dragDepth++; document.body.classList.add("dragging"); });
+window.addEventListener("dragleave", () => { if (--dragDepth <= 0) { dragDepth = 0; document.body.classList.remove("dragging"); } });
+window.addEventListener("dragover", (e) => e.preventDefault());
+window.addEventListener("drop", (e) => {
+  e.preventDefault();
+  dragDepth = 0;
+  document.body.classList.remove("dragging");
+  const f = e.dataTransfer.files[0];
+  if (f) { pickFile(f); start(); }
+});
+
+// ------------------------------------------------------------------ start / stop / clear
+async function start() {
+  showError("");
+  const filter = $("captureFilter").value.trim();
+  $("startBtn").disabled = true;
+  try {
+    if (sourceMode() === "live") {
+      const device = $("device").value;
+      await api(`/api/start-live?device=${encodeURIComponent(device)}&filter=${encodeURIComponent(filter)}`,
+                { method: "POST" });
+    } else {
+      if (!state.file) throw new Error("Choose a .pcap file first");
+      const data = await state.file.arrayBuffer();
+      await api(`/api/open-file?name=${encodeURIComponent(state.file.name)}&filter=${encodeURIComponent(filter)}`,
+                { method: "POST", body: data, headers: { "Content-Type": "application/octet-stream" } });
+    }
+    await poll();
+  } catch (e) {
+    showError(e.message);
+  } finally {
+    updateButtons();
+  }
+}
+
+$("startBtn").addEventListener("click", start);
+$("stopBtn").addEventListener("click", async () => {
+  try { await api("/api/stop", { method: "POST" }); await poll(); } catch (e) { showError(e.message); }
+});
+$("clearBtn").addEventListener("click", async () => {
+  try { await api("/api/clear", { method: "POST" }); } catch (e) { showError(e.message); }
+  resetTable(false);
+});
+$("captureFilter").addEventListener("keydown", (e) => { if (e.key === "Enter") start(); });
+
+function updateButtons() {
+  const canStart = !state.running && (sourceMode() === "live" ? !!$("device").value : !!state.file);
+  $("startBtn").disabled = !canStart;
+  $("stopBtn").disabled = !state.running;
+}
+
+// ------------------------------------------------------------------ packet table
+const PROTO_CLASS = { TCP: "p-tcp", UDP: "p-udp", ICMP: "p-icmp", ICMPv6: "p-icmp", ARP: "p-arp" };
+
+function resetTable(newSession) {
+  rowsEl.replaceChildren();
+  state.counts = {};
+  state.selected = null;
+  if (newSession) { state.lastN = 0; state.t0 = null; }
+  renderChips();
+  clearDetail();
+  updateShown();
+}
+
+function cell(text, cls) {
+  const td = document.createElement("td");
+  td.textContent = text;
+  if (cls) td.className = cls;
+  if (cls === "addr" || cls === "info") td.title = text;   // full text on hover
+  return td;
+}
+
+function appendRows(packets) {
+  if (!packets.length) return;
+  const atBottom = listEl.scrollTop + listEl.clientHeight >= listEl.scrollHeight - 40;
+  const frag = document.createDocumentFragment();
+  for (const p of packets) {
+    if (state.t0 === null) state.t0 = p.t;
+    const tr = document.createElement("tr");
+    tr.dataset.n = p.n;
+    tr.dataset.proto = p.proto;
+    tr.dataset.search = `${p.proto} ${p.src} ${p.dst} ${p.info}`.toLowerCase();
+    tr.className = p.bad ? "bad" : (PROTO_CLASS[p.proto] || "p-other");
+    tr.append(
+      cell(p.n, "num"),
+      cell((p.t - state.t0).toFixed(6)),
+      cell(p.src, "addr"),
+      cell(p.dst, "addr"),
+      cell(p.proto),
+      cell(p.len, "len"),
+      cell(p.info, "info"),
+    );
+    tr.hidden = !matches(tr);
+    frag.append(tr);
+    state.counts[p.proto] = (state.counts[p.proto] || 0) + 1;
+    state.lastN = p.n;
+  }
+  rowsEl.append(frag);
+  if (atBottom) listEl.scrollTop = listEl.scrollHeight;
+  renderChips();
+  updateShown();
+}
+
+rowsEl.addEventListener("click", (e) => {
+  const tr = e.target.closest("tr");
+  if (tr) selectRow(tr);
+});
+
+document.addEventListener("keydown", (e) => {
+  if (e.target.matches("input, select")) return;
+  if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
+  const current = rowsEl.querySelector("tr.selected");
+  let next = current;
+  do {
+    next = next ? (e.key === "ArrowDown" ? next.nextElementSibling : next.previousElementSibling)
+                : rowsEl.firstElementChild;
+  } while (next && next.hidden);
+  if (next) { e.preventDefault(); selectRow(next); next.scrollIntoView({ block: "nearest" }); }
+});
+
+function selectRow(tr) {
+  rowsEl.querySelector("tr.selected")?.classList.remove("selected");
+  tr.classList.add("selected");
+  state.selected = Number(tr.dataset.n);
+  loadDetail(state.selected);
+}
+
+// ------------------------------------------------------------------ display filter
+function matches(tr) {
+  if (state.protoFilter && tr.dataset.proto !== state.protoFilter) return false;
+  const q = $("displayFilter").value.trim().toLowerCase();
+  if (!q) return true;
+  return q.split(/\s+/).every((word) => tr.dataset.search.includes(word));
+}
+
+function applyFilter() {
+  for (const tr of rowsEl.children) tr.hidden = !matches(tr);
+  updateShown();
+}
+$("displayFilter").addEventListener("input", applyFilter);
+
+function renderChips() {
+  const box = $("chips");
+  box.replaceChildren();
+  const entries = Object.entries(state.counts).sort((a, b) => b[1] - a[1]);
+  for (const [proto, count] of entries) {
+    const chip = document.createElement("button");
+    chip.type = "button";
+    chip.className = "chip" + (state.protoFilter === proto ? " active" : "");
+    chip.textContent = `${proto} ${count}`;
+    chip.addEventListener("click", () => {
+      state.protoFilter = state.protoFilter === proto ? null : proto;
+      renderChips();
+      applyFilter();
+    });
+    box.append(chip);
+  }
+}
+
+function updateShown() {
+  const total = rowsEl.children.length;
+  let visible = 0;
+  for (const tr of rowsEl.children) if (!tr.hidden) visible++;
+  $("shown").textContent = total ? (visible === total ? `${total} packets` : `${visible} of ${total} shown`) : "";
+  $("empty").hidden = total > 0;
+}
+
+// ------------------------------------------------------------------ detail panes
+function clearDetail() {
+  $("layers").innerHTML = '<div class="placeholder">Select a packet to see its layers.</div>';
+  $("hex").innerHTML = '<div class="placeholder">Bytes appear here.</div>';
+}
+
+async function loadDetail(n) {
+  let pkt;
+  try {
+    pkt = await api(`/api/packet?n=${n}`);
+  } catch (e) {
+    $("layers").textContent = e.message;
+    return;
+  }
+  if (state.selected !== n) return;   // user moved on while we were waiting
+  renderHex(pkt.hex);
+  renderLayers(pkt.layers);
+}
+
+function renderLayers(layers) {
+  const box = $("layers");
+  box.replaceChildren();
+  layers.forEach((layer, i) => {
+    const d = document.createElement("details");
+    d.className = "layer";
+    d.open = i > 0 && layer.fields.length > 0 && layer.name !== "Data";
+    const s = document.createElement("summary");
+    const b = document.createElement("b");
+    b.textContent = layer.name;
+    const span = document.createElement("span");
+    span.textContent = layer.summary ? `  ${layer.summary}` : "";
+    s.append(b, span);
+    d.append(s);
+    if (layer.fields.length) {
+      const t = document.createElement("table");
+      t.className = "fields";
+      for (const [name, value] of layer.fields) {
+        const tr = document.createElement("tr");
+        tr.append(cell(name), cell(value));
+        t.append(tr);
+      }
+      d.append(t);
+    }
+    s.addEventListener("click", () => highlight(d, layer.offset, layer.length));
+    box.append(d);
+  });
+}
+
+function highlight(detailsEl, offset, length) {
+  document.querySelectorAll("details.layer.active").forEach((x) => x.classList.remove("active"));
+  detailsEl.classList.add("active");
+  document.querySelectorAll("#hex .on").forEach((x) => x.classList.remove("on"));
+  let first = null;
+  for (const el of document.querySelectorAll("#hex [data-i]")) {
+    const i = Number(el.dataset.i);
+    if (i >= offset && i < offset + length) {
+      el.classList.add("on");
+      first = first || el;
+    }
+  }
+  first?.scrollIntoView({ block: "nearest" });
+}
+
+function renderHex(hex) {
+  const box = $("hex");
+  box.replaceChildren();
+  const pre = document.createElement("div");
+  pre.className = "hex";
+  const n = hex.length / 2;
+  for (let row = 0; row < n; row += 16) {
+    const off = document.createElement("span");
+    off.className = "off";
+    off.textContent = row.toString(16).padStart(4, "0") + "  ";
+    pre.append(off);
+    let ascii = [];
+    for (let i = row; i < row + 16; i++) {
+      if (i < n) {
+        const byteHex = hex.substr(i * 2, 2);
+        const b = document.createElement("span");
+        b.className = "b";
+        b.dataset.i = i;
+        b.textContent = byteHex;
+        pre.append(b, i % 16 === 7 ? "  " : " ");
+        const code = parseInt(byteHex, 16);
+        const a = document.createElement("span");
+        a.className = "a";
+        a.dataset.i = i;
+        a.textContent = code >= 0x20 && code < 0x7f ? String.fromCharCode(code) : ".";
+        ascii.push(a);
+      } else {
+        pre.append("   " + (i % 16 === 7 ? " " : ""));
+      }
+    }
+    pre.append(" ", ...ascii, "\n");
+  }
+  box.append(pre);
+}
+
+// ------------------------------------------------------------------ polling
+function renderStatus(st) {
+  state.running = st.running;
+  const pill = $("statusPill");
+  pill.classList.toggle("on", st.running);
+  let text = "Idle";
+  if (st.running) text = st.live ? `Capturing on ${st.source}` : `Reading ${st.source}`;
+  else if (st.session) text = st.live ? "Stopped" : "Finished";
+  $("statusText").textContent = text;
+
+  $("footSource").textContent = st.session
+    ? `${st.live ? "Interface" : "File"}: ${st.source}${st.filter ? `  ·  filter: ${st.filter}` : ""}`
+    : "No capture yet";
+  $("footCount").textContent = st.session ? `${st.total} packets captured` +
+    (st.stored < st.total ? ` (latest ${st.stored} kept)` : "") : "";
+  $("footDropped").textContent = st.live && st.dropped ? `${st.dropped} dropped by kernel` : "";
+  if (st.error) showError(st.error);
+  updateButtons();
+}
+
+let polling = false;
+async function poll() {
+  if (polling) return;
+  polling = true;
+  try {
+    const st = await api("/api/status");
+    if ($("banner").textContent.startsWith("Lost contact")) showError("");
+    if (st.session !== state.session) { state.session = st.session; resetTable(true); }
+    renderStatus(st);
+    for (;;) {
+      const r = await api(`/api/packets?after=${state.lastN}&limit=1000`);
+      if (r.session !== state.session) { state.session = r.session; resetTable(true); continue; }
+      appendRows(r.packets);
+      if (r.packets.length < 1000) break;
+    }
+  } catch (e) {
+    showError("Lost contact with the sniffer server: " + e.message);
+  } finally {
+    polling = false;
+  }
+}
+
+async function loop() {
+  await poll();
+  setTimeout(loop, state.running ? 300 : 1200);
+}
+
+loadDevices().then(() => { updateButtons(); loop(); });
+</script>
+</body>
+</html>
