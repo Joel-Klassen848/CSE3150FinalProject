@@ -4,16 +4,7 @@
 #include <cstdio>
 #include <iostream>
 
-// Ethernet II frame header (14 bytes):
-//
-//  byte:  0                 6                 12      14
-//         +-----------------+-----------------+-------+---------
-//         |  destination MAC|    source MAC   | type  | payload...
-//         +-----------------+-----------------+-------+---------
-//
-// With an 802.1Q VLAN tag, the type at 12-13 is 0x8100, bytes 14-15 hold
-// the tag (priority + VLAN id), and the real EtherType is at 16-17.
-// The header is then 18 bytes.
+
 
 bool parse_ethernet(const uint8_t* data, size_t len, EthernetHeader& out) {
     if (len < kEthHeaderLen) { return false; }

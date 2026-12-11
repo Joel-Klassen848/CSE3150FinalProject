@@ -54,19 +54,6 @@ bool parse_ipv4(const uint8_t* data, size_t len, IPv4Header& out) {
     return true;
 
 
-
-}
-
-// ---------------------------------------------------------------- IPv6 ----
-//
-// Fixed 40-byte header:
-//   bytes 0-3   version (4 bits) | traffic class (8) | flow label (20)
-//   bytes 4-5   payload length
-//   byte  6     next header  (same numbers as IPv4 protocol: 6=TCP, 17=UDP...)
-//   byte  7     hop limit
-//   bytes 8-23  source address
-//   bytes 24-39 destination address
-
 bool parse_ipv6(const uint8_t* data, size_t len, IPv6Header& out) {
     // The IPv6 header has a fixed size, so one length check covers every
     // read below. (IPv4 needed more checks because of its variable IHL.)
